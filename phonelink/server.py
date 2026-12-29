@@ -163,7 +163,9 @@ class Handler(BaseHTTPRequestHandler):
         return bool(self.server.token) and hmac.compare_digest(got.encode(), f"Bearer {self.server.token}".encode())
 
     def _auth(self, local_ok: bool) -> bool:
-        if self._token_ok() or (local_ok and self._local()):
+        # Token on every route, also from 127.0.0.1 (2026-12-29): with `adb reverse` the phone's own apps reach this
+        # port as 127.0.0.1. Local clients read the token from keys.txt. (local_ok is kept for the call sites.)
+        if self._token_ok():
             return True
         ip = self.client_address[0]
         now = time.time()

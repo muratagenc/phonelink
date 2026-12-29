@@ -99,7 +99,7 @@ def setup(phone: bool) -> int:
         cfg = {"urls": addresses(), "token": token(), "pin": cert_pin(cert)}
         blob = base64.urlsafe_b64encode(json.dumps(cfg).encode()).decode()
         subprocess.run(["adb", "reverse", f"tcp:{PORT}", f"tcp:{PORT}"], check=False, capture_output=True)
-        r = subprocess.run(["adb", "shell", "am", "start", "-n", "com.murat.phonelink/.MainActivity",
+        r = subprocess.run(["adb", "shell", "am", "start", "-n", "com.murat.phonelink/.SetupActivity",
                             "--es", "setup", blob], capture_output=True, text=True)
         print("phone configured" if r.returncode == 0 and "Error" not in r.stdout + r.stderr
               else f"phone setup failed: {r.stdout}{r.stderr}")
@@ -130,7 +130,7 @@ def _local(method: str, path: str, body: dict | None = None, timeout: float = 70
     ctx = ssl.create_default_context(cafile=str(CONF / "cert.pem"))   # trusts only our own certificate
     req = urllib.request.Request(f"https://127.0.0.1:{PORT}{path}", method=method,
                                  data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"})
+                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {token()}"})
     with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
         return json.loads(r.read())
 

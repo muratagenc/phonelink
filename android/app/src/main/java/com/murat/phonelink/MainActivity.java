@@ -81,19 +81,7 @@ public class MainActivity extends Activity {
 
     private void handle(Intent i) {
         if (i == null) return;
-        String setup = i.getStringExtra("setup");
-        if (setup != null) {
-            try {
-                link.applySetup(setup);
-                link.setLastId(0);
-                Toast.makeText(this, "Connected to the PC settings", Toast.LENGTH_SHORT).show();
-                LinkService.start(this);
-                LinkService.wake();
-            } catch (Exception e) {
-                Toast.makeText(this, "Setup failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
-            }
-            i.removeExtra("setup");
-        }
+        // Setup is accepted only by SetupActivity (adb shell only); this exported screen ignores it.
         wantProject = i.getStringExtra("project");
     }
 

@@ -38,7 +38,7 @@ class ServerTest(unittest.TestCase):
         cls.srv.shutdown()
         cls.srv.server_close()
 
-    def call(self, method, path, body=None, token=None, host="127.0.0.1"):
+    def call(self, method, path, body=None, token=TOKEN, host="127.0.0.1"):
         h = {"Content-Type": "application/json"}
         if token:
             h["Authorization"] = f"Bearer {token}"
@@ -79,9 +79,12 @@ class ServerTest(unittest.TestCase):
         self.assertEqual([m["title"] for m in p["messages"]], ["late"])
 
     def test_phone_routes_need_the_token_even_from_this_pc(self):
-        self.assertEqual(self.call("GET", "/api/poll?wait=0")[0], 401)
+        self.assertEqual(self.call("GET", "/api/poll?wait=0", token=None)[0], 401)
         self.assertEqual(self.call("GET", "/api/poll?wait=0", token="wrong")[0], 401)
-        self.assertEqual(self.call("POST", "/api/reply", {"text": "x"})[0], 401)
+        # 2026-12-29: no tokenless access from 127.0.0.1 either (adb reverse makes phone apps look local)
+        self.assertEqual(self.call("POST", "/api/send", {"title": "x"}, token=None)[0], 401)
+        self.assertEqual(self.call("GET", "/api/inbox?after=0", token=None)[0], 401)
+        self.assertEqual(self.call("POST", "/api/reply", {"text": "x"}, token=None)[0], 401)
 
     def test_other_computers_need_the_token_for_everything(self):
         import socket
