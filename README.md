@@ -16,6 +16,7 @@ service in between.
 - Read new messages aloud (Android text-to-speech), with a **Stop reading** button (v3.0).
 - v3.1: security fixes (setup screen only reachable over adb; token required from every client).
 - v3.2: font and text size picker; the top bar keeps its size while a message is read aloud.
+- v4.0: Settings hold the whole look: theme (follow phone / light / dark), color of your messages, font, text size.
 - Works over USB (`adb reverse`), home Wi-Fi, and anywhere through [Tailscale](https://tailscale.com); the app
   tries every address it knows and the server tells it its current addresses on every poll.
 - Alerts (rings like an alarm) when the PC has been unreachable for 3 minutes while the phone itself is online.

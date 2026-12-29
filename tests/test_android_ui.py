@@ -1,4 +1,4 @@
-"""Checks on the phone app's font and text size picker (v3.2, "Aa" button in MainActivity.java).
+"""Checks on the phone app's look settings (v4.0: theme, color, font and text size, all in Settings).
 
 The app is built without Gradle, so there is no Android test runner here: these tests read the Java source and
 check the picker's lists stay consistent (a mismatch would crash the app or save a wrong size).
@@ -38,11 +38,25 @@ class FontPickerTest(unittest.TestCase):
         default = int(re.search(r'getInt\("text_size",\s*(\d+)\)', text).group(1))
         self.assertIn(default, [int(s) for s in _array("SIZES")])
 
-    def test_aa_button_opens_the_picker(self):
+    def test_settings_hold_theme_color_font_and_size(self):
         text = SRC.read_text(encoding="utf-8")
-        self.assertIn("fontPicker()", text)
-        self.assertIn('putInt("font"', text)
-        self.assertIn('putInt("text_size"', text)
+        a = text.index("private void settings()")
+        body = text[a:text.index("// ------------------------------------------------------------------ messages", a)]
+        for key in ('putInt("theme"', 'putInt("accent"', 'putInt("font"', 'putInt("text_size"'):
+            self.assertIn(key, body)
+        self.assertNotIn("fontPicker", text)                 # the Aa button is gone (v4)
+        self.assertNotIn('setText("Aa")', text)
+
+    def test_no_hard_coded_screen_colors_outside_the_palette(self):
+        text = SRC.read_text(encoding="utf-8")
+        a, b = text.index("private void palette()"), text.index("private AlertDialog.Builder dialog()")
+        rest = text[:a] + text[b:]
+        for c in ("Color.BLACK", "Color.WHITE", "Color.DKGRAY", "Color.GRAY", "Color.rgb("):
+            self.assertNotIn(c, rest)
+
+    def test_theme_and_accent_lists_match(self):
+        self.assertEqual(len(_array("THEME_NAMES")), 3)
+        self.assertEqual(len(_array("ACCENT_NAMES")), 5)
 
 
 if __name__ == "__main__":
