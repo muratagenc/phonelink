@@ -58,6 +58,26 @@ public class MainActivity extends Activity {
     private ArrayAdapter<String> toAdapter;
     private String wantProject;
 
+    // v3.2: font and text size picked by the user ("Aa" button), saved in the "ui" prefs
+    static final String[] FONT_NAMES = {"Default", "Sans", "Serif", "Monospace", "Condensed", "Light"};
+    static final String[] FONT_FAMILIES = {null, "sans-serif", "serif", "monospace", "sans-serif-condensed",
+            "sans-serif-light"};
+    static final String[] SIZE_NAMES = {"Small", "Normal", "Large", "Extra large", "Huge"};
+    static final int[] SIZES = {13, 15, 18, 22, 26};
+
+    private Typeface font(boolean bold) {
+        String fam = FONT_FAMILIES[Math.max(0, Math.min(FONT_FAMILIES.length - 1, ui.getInt("font", 0)))];
+        Typeface base = fam == null ? Typeface.DEFAULT : Typeface.create(fam, Typeface.NORMAL);
+        return bold ? Typeface.create(base, Typeface.BOLD) : base;
+    }
+
+    private int textSize() { return ui.getInt("text_size", 15); }
+
+    private void applyFont() {
+        box.setTypeface(font(false));
+        box.setTextSize(textSize());
+    }
+
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
     @Override
@@ -123,19 +143,32 @@ public class MainActivity extends Activity {
         name.setTypeface(Typeface.DEFAULT_BOLD);
         name.setTextColor(Color.BLACK);
         top.addView(name);
+        // The status line and the Stop reading button share ONE fixed slot, so the top bar never changes size
+        // (v3.0 put the button beside the status; with 4 items the status wrapped one letter per line).
+        FrameLayout slot = new FrameLayout(this);
         status = new TextView(this);
         status.setTextSize(12);
         status.setPadding(dp(10), 0, 0, 0);
-        top.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
-        stopRead = new Button(this);                       // v3: visible only while reading aloud
-        stopRead.setText("Stop reading");
+        status.setMaxLines(2);
+        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        slot.addView(status, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
+        stopRead = new Button(this);                       // shown instead of the status while reading aloud
+        stopRead.setText("Stop");
         stopRead.setAllCaps(false);
-        stopRead.setVisibility(View.GONE);
+        stopRead.setSingleLine(true);
+        stopRead.setVisibility(View.INVISIBLE);
         stopRead.setOnClickListener(v -> {
             Intent i = new Intent(this, LinkService.class).setAction(LinkService.ACT_STOP_SPEAK);
             startForegroundService(i);
         });
-        top.addView(stopRead);
+        slot.addView(stopRead, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
+        top.addView(slot, new LinearLayout.LayoutParams(0, dp(48), 1));
+        Button aa = new Button(this);
+        aa.setText("Aa");
+        aa.setAllCaps(false);
+        aa.setContentDescription("Font and text size");
+        aa.setOnClickListener(v -> fontPicker());
+        top.addView(aa);
         Button set = new Button(this);
         set.setText("Settings");
         set.setAllCaps(false);
@@ -185,6 +218,7 @@ public class MainActivity extends Activity {
         send.setOnClickListener(v -> sendBox());
         bottom.addView(send);
         col.addView(bottom);
+        applyFont();
         setContentView(root);
     }
 
@@ -224,6 +258,62 @@ public class MainActivity extends Activity {
         msgs.queue(m.optString("project", "pc"), text, m.optLong("id"));
         LinkService.start(this);
         LinkService.wake();
+    }
+
+    private void fontPicker() {
+        LinearLayout v = new LinearLayout(this);
+        v.setOrientation(LinearLayout.VERTICAL);
+        v.setPadding(dp(20), dp(10), dp(20), 0);
+        TextView fl = new TextView(this);
+        fl.setText("Font");
+        fl.setTextColor(Color.DKGRAY);
+        v.addView(fl);
+        Spinner fonts = new Spinner(this);
+        fonts.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, FONT_NAMES));
+        fonts.setSelection(Math.max(0, Math.min(FONT_NAMES.length - 1, ui.getInt("font", 0))));
+        v.addView(fonts);
+        TextView sl = new TextView(this);
+        sl.setText("Text size");
+        sl.setTextColor(Color.DKGRAY);
+        sl.setPadding(0, dp(10), 0, 0);
+        v.addView(sl);
+        Spinner sizes = new Spinner(this);
+        sizes.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, SIZE_NAMES));
+        int cur = 1;
+        for (int i = 0; i < SIZES.length; i++) if (SIZES[i] == textSize()) cur = i;
+        sizes.setSelection(cur);
+        v.addView(sizes);
+        TextView preview = new TextView(this);
+        preview.setText("Preview: The quick brown fox jumps over the lazy dog");
+        preview.setTextColor(Color.BLACK);
+        preview.setPadding(0, dp(14), 0, dp(6));
+        v.addView(preview);
+        Runnable show = () -> {
+            int fi = fonts.getSelectedItemPosition();
+            String fam = FONT_FAMILIES[Math.max(0, fi)];
+            preview.setTypeface(fam == null ? Typeface.DEFAULT : Typeface.create(fam, Typeface.NORMAL));
+            preview.setTextSize(SIZES[Math.max(0, sizes.getSelectedItemPosition())]);
+        };
+        android.widget.AdapterView.OnItemSelectedListener l = new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> p, View w, int pos, long id) { show.run(); }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        };
+        fonts.setOnItemSelectedListener(l);
+        sizes.setOnItemSelectedListener(l);
+        show.run();
+        new AlertDialog.Builder(this).setTitle("Font and text size").setView(v)
+                .setPositiveButton("Save", (d, w) -> {
+                    ui.edit().putInt("font", Math.max(0, fonts.getSelectedItemPosition()))
+                            .putInt("text_size", SIZES[Math.max(0, sizes.getSelectedItemPosition())]).apply();
+                    applyFont();
+                    refresh();
+                })
+                .setNeutralButton("Reset", (d, w) -> {
+                    ui.edit().remove("font").remove("text_size").apply();
+                    applyFont();
+                    refresh();
+                })
+                .setNegativeButton("Close", null).show();
     }
 
     private void settings() {
@@ -271,7 +361,8 @@ public class MainActivity extends Activity {
     private void refresh() {
         String st = link.configured() ? Msgs.status : "Not set up: connect the phone to the PC by USB";
         status.setText(st);
-        stopRead.setVisibility(LinkService.speaking ? View.VISIBLE : View.GONE);
+        stopRead.setVisibility(LinkService.speaking ? View.VISIBLE : View.INVISIBLE);
+        status.setVisibility(LinkService.speaking ? View.INVISIBLE : View.VISIBLE);
         status.setTextColor(st.startsWith("Connected") ? Color.rgb(0, 130, 0) : Color.rgb(190, 0, 0));
         List<JSONObject> all = msgs.all();
         TreeSet<String> names = new TreeSet<>();
@@ -292,6 +383,8 @@ public class MainActivity extends Activity {
             TextView e = new TextView(this);
             e.setText("No messages yet. Messages from the bots on your PC appear here.");
             e.setTextColor(Color.GRAY);
+            e.setTypeface(font(false));
+            e.setTextSize(textSize());
             list.addView(e);
         }
         for (JSONObject m : all) list.addView(bubble(m, f));
@@ -313,7 +406,8 @@ public class MainActivity extends Activity {
         String when = f.format(new Date((long) (m.optDouble("ts", 0) * 1000)));
         head.setText((mine ? "You to " + project : project) + "  ·  " + when
                 + (m.optBoolean("pending") ? "  ·  waiting to send" : ""));
-        head.setTextSize(11);
+        head.setTextSize(Math.max(11, textSize() - 4));
+        head.setTypeface(font(false));
         head.setTextColor(Color.GRAY);
         b.addView(head);
         String title = m.optString("title");
@@ -321,8 +415,8 @@ public class MainActivity extends Activity {
             TextView t = new TextView(this);
             t.setText(title);
             t.setTextColor(Color.BLACK);
-            t.setTypeface(Typeface.DEFAULT_BOLD);
-            t.setTextSize(15);
+            t.setTypeface(font(true));
+            t.setTextSize(textSize());
             b.addView(t);
         }
         String body = m.optString("body");
@@ -330,7 +424,8 @@ public class MainActivity extends Activity {
             TextView t = new TextView(this);
             t.setText(body);
             t.setTextColor(Color.BLACK);
-            t.setTextSize(15);
+            t.setTypeface(font(false));
+            t.setTextSize(textSize());
             t.setTextIsSelectable(true);
             b.addView(t);
         }
@@ -340,6 +435,8 @@ public class MainActivity extends Activity {
             TextView a = new TextView(this);
             a.setText("You answered: " + ans);
             a.setTextColor(Color.rgb(0, 110, 0));
+            a.setTypeface(font(false));
+            a.setTextSize(textSize());
             b.addView(a);
         } else if (!mine && ch != null && ch.length() > 0) {
             LinearLayout row = new LinearLayout(this);
